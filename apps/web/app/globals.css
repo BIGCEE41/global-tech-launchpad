@@ -1,0 +1,40 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --midnight-black: #0a0f1e;
+  --electric-blue: #0078d4;
+  --ai-purple: #7b61ff;
+  --cyber-cyan: #00e5ff;
+  --white: #ffffff;
+
+  --bg: var(--midnight-black);
+  --surface: #111827;
+  --accent: var(--electric-blue);
+  --text: var(--white);
+  --muted: #94a3b8;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: "Space Grotesk", Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+::selection {
+  background: var(--electric-blue);
+  color: var(--white);
+}
