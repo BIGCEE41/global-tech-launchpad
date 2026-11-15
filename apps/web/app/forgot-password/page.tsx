@@ -10,53 +10,6 @@ const clerkConfigured = Boolean(
 );
 
 export default function ForgotPasswordPage() {
-  const { signIn, isLoaded } = useSignIn();
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [step, setStep] = useState<"request" | "reset">("request");
-  const [message, setMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function requestCode(e: React.FormEvent) {
-    e.preventDefault();
-    if (!isLoaded || !signIn) return;
-    setLoading(true);
-    setMessage(null);
-    try {
-      await signIn.create({ strategy: "email_code", identifier: email });
-      setStep("reset");
-      setMessage("Reset code sent to your email.");
-    } catch {
-      setMessage("Could not send a reset code. Check the email and try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function resetPassword(e: React.FormEvent) {
-    e.preventDefault();
-    if (!isLoaded || !signIn) return;
-    setLoading(true);
-    setMessage(null);
-    try {
-      const result = await signIn.attemptFirstFactor({
-        strategy: "email_code",
-        code,
-        password: newPassword,
-      });
-      if (result.status === "complete") {
-        setMessage("Password reset. You can now log in.");
-      } else {
-        setMessage("Reset did not complete. Try again.");
-      }
-    } catch {
-      setMessage("Invalid code or password. Try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   if (!clerkConfigured) {
     return (
       <main className="min-h-screen bg-[#0A0F1E] px-4 py-12 text-white">
@@ -75,6 +28,57 @@ export default function ForgotPasswordPage() {
         </div>
       </main>
     );
+  }
+
+  return <ResetPasswordForm />;
+}
+
+function ResetPasswordForm() {
+  const { signIn, isLoaded } = useSignIn();
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [step, setStep] = useState<"request" | "reset">("request");
+  const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function requestCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isLoaded || !signIn) return;
+    setLoading(true);
+    setMessage(null);
+    try {
+      await signIn.create({ strategy: "reset_password_email_code", identifier: email });
+      setStep("reset");
+      setMessage("Reset code sent to your email.");
+    } catch {
+      setMessage("Could not send a reset code. Check the email and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isLoaded || !signIn) return;
+    setLoading(true);
+    setMessage(null);
+    try {
+      const result = await signIn.attemptFirstFactor({
+        strategy: "reset_password_email_code",
+        code,
+        password: newPassword,
+      });
+      if (result.status === "complete") {
+        setMessage("Password reset. You can now log in.");
+      } else {
+        setMessage("Reset did not complete. Try again.");
+      }
+    } catch {
+      setMessage("Invalid code or password. Try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
