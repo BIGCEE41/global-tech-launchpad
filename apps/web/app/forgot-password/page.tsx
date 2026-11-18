@@ -34,22 +34,34 @@ export default function ForgotPasswordPage() {
 }
 
 function ResetPasswordForm() {
-  const { signIn, isLoaded } = useSignIn();
+  const { signIn } = useSignIn();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [step, setStep] = useState<"request" | "reset">("request");
+  const [step, setStep] = useState<"request" | "verify" | "password" | "done">(
+    "request"
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function requestCode(e: React.FormEvent) {
     e.preventDefault();
-    if (!isLoaded || !signIn) return;
+    if (!signIn) return;
     setLoading(true);
     setMessage(null);
     try {
-      await signIn.create({ strategy: "reset_password_email_code", identifier: email });
-      setStep("reset");
+      const { error: createError } = await signIn.create({ identifier: email });
+      if (createError) {
+        setMessage("Could not send a reset code. Check the email and try again.");
+        return;
+      }
+      const { error: sendError } =
+        await signIn.resetPasswordEmailCode.sendCode();
+      if (sendError) {
+        setMessage("Could not send a reset code. Check the email and try again.");
+        return;
+      }
+      setStep("verify");
       setMessage("Reset code sent to your email.");
     } catch {
       setMessage("Could not send a reset code. Check the email and try again.");
@@ -58,24 +70,44 @@ function ResetPasswordForm() {
     }
   }
 
-  async function resetPassword(e: React.FormEvent) {
+  async function verifyCode(e: React.FormEvent) {
     e.preventDefault();
-    if (!isLoaded || !signIn) return;
+    if (!signIn) return;
     setLoading(true);
     setMessage(null);
     try {
-      const result = await signIn.attemptFirstFactor({
-        strategy: "reset_password_email_code",
+      const { error } = await signIn.resetPasswordEmailCode.verifyCode({
         code,
+      });
+      if (error) {
+        setMessage("Invalid code. Check the code and try again.");
+        return;
+      }
+      setStep("password");
+    } catch {
+      setMessage("Invalid code. Check the code and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitNewPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!signIn) return;
+    setLoading(true);
+    setMessage(null);
+    try {
+      const { error } = await signIn.resetPasswordEmailCode.submitPassword({
         password: newPassword,
       });
-      if (result.status === "complete") {
-        setMessage("Password reset. You can now log in.");
-      } else {
-        setMessage("Reset did not complete. Try again.");
+      if (error) {
+        setMessage("Could not reset the password. Try again.");
+        return;
       }
+      setStep("done");
+      setMessage("Password reset. You can now log in.");
     } catch {
-      setMessage("Invalid code or password. Try again.");
+      setMessage("Could not reset the password. Try again.");
     } finally {
       setLoading(false);
     }
@@ -92,9 +124,13 @@ function ResetPasswordForm() {
         <p className="mt-2 text-white/60">
           {step === "request"
             ? "Enter your email and we will send you a reset code."
-            : "Enter the code from your email and choose a new password."}
+            : step === "verify"
+              ? "Enter the code from your email."
+              : step === "password"
+                ? "Choose a new password."
+                : "Your password has been reset."}
         </p>
-        {step === "request" ? (
+        {step === "request" && (
           <form onSubmit={requestCode} className="mt-8 space-y-4">
             <input
               type="email"
@@ -113,8 +149,9 @@ function ResetPasswordForm() {
               {loading ? "Sending…" : "Send reset code"}
             </button>
           </form>
-        ) : (
-          <form onSubmit={resetPassword} className="mt-8 space-y-4">
+        )}
+        {step === "verify" && (
+          <form onSubmit={verifyCode} className="mt-8 space-y-4">
             <input
               required
               value={code}
@@ -123,6 +160,17 @@ function ResetPasswordForm() {
               aria-label="Reset code"
               className="w-full rounded-2xl border border-white/10 bg-white/5 px-6 py-4 text-lg text-white placeholder-white/40 outline-none focus:border-[#0078D4]"
             />
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-2xl bg-[#0078D4] px-10 py-4 text-lg font-semibold text-white hover:bg-[#0063ad] disabled:opacity-50"
+            >
+              {loading ? "Verifying…" : "Verify code"}
+            </button>
+          </form>
+        )}
+        {step === "password" && (
+          <form onSubmit={submitNewPassword} className="mt-8 space-y-4">
             <input
               type="password"
               required
