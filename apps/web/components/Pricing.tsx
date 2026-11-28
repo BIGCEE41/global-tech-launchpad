@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
+import { useAuth } from "@clerk/nextjs";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -70,16 +71,19 @@ const TIERS = [
 ];
 
 export default function Pricing() {
+  const { getToken } = useAuth();
   const [loading, setLoading] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function startCheckout(plan: string) {
     setLoading(plan);
     setMessage(null);
+    const token = await getToken();
+if (!token) { window.location.href = "/login"; return; }
     try {
       const res = await fetch(`${API_URL}/payments/checkout`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ plan }),
       });
       const data = await res.json();

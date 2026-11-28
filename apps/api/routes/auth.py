@@ -23,6 +23,67 @@ DEMO_AUTH = os.getenv("DEMO_AUTH", "true").lower() == "true"
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+CLERK_FRONTEND_API = os.getenv(
+    "CLERK_FRONTEND_API", "https://clerk.global-tech-launchpad.vercel.app"
+)
+CLERK_SECRET_KEY = os.getenv("CLERK_SECRET_KEY", "")
+
+_jwks_client = None
+
+
+def _verify_clerk_token(token: str) -> str:
+    """Verify a Clerk session JWT against Clerk's JWKS; return the Clerk user id."""
+    import jwt
+    from jwt import PyJWKClient
+
+    global _jwks_client
+    if _jwks_client is None:
+        _jwks_client = PyJWKClient(CLERK_FRONTEND_API + "/.well-known/jwks.json")
+    try:
+        signing_key = _jwks_client.get_signing_key_from_jwt(token)
+        claims = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["RS256"],
+            issuer=CLERK_FRONTEND_API,
+            options={"verify_aud": False},
+        )
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid session token")
+    sub = claims.get("sub")
+    if not sub:
+        raise HTTPException(status_code=401, detail="Invalid session token")
+    return sub
+
+
+def _clerk_user_profile(clerk_id: str):
+    """Fetch email + name for a Clerk user via the Clerk Backend API."""
+    import json
+    import urllib.request
+
+    if not CLERK_SECRET_KEY:
+        raise HTTPException(
+            status_code=501, detail="CLERK_SECRET_KEY not configured on the API"
+        )
+    req = urllib.request.Request(
+        f"https://api.clerk.com/v1/users/{clerk_id}",
+        headers={"Authorization": f"Bearer {CLERK_SECRET_KEY}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.load(resp)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Could not load Clerk user")
+    emails = data.get("email_addresses") or []
+    primary_id = data.get("primary_email_address_id")
+    email = next(
+        (e["email_address"] for e in emails if e.get("id") == primary_id),
+        emails[0]["email_address"] if emails else None,
+    )
+    if not email:
+        raise HTTPException(status_code=401, detail="Clerk user has no email")
+    return email, data.get("first_name") or email.split("@")[0], data.get("last_name") or ""
+
 
 class RegisterRequest(BaseModel):
     email: str
@@ -76,9 +137,25 @@ def get_current_user(
             db.refresh(user)
         return user
 
-    # Production path (Clerk): verify JWT, then look up by clerk_id.
-    # See docs/architecture.md for the wiring.
-    raise HTTPException(status_code=501, detail="Clerk verification not configured")
+    # Production path (Clerk): verify the session JWT, then resolve the
+    # Clerk user to a local User row (find-or-create by email).
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Sign in required")
+    token = authorization.removeprefix("Bearer ").strip()
+    clerk_id = _verify_clerk_token(token)
+    email, first_name, last_name = _clerk_user_profile(clerk_id)
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        user = User(
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+            password_hash="",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return user
 
 
 @router.post("/register", response_model=UserOut)
