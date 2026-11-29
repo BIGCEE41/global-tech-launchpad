@@ -67,7 +67,7 @@ def _clerk_user_profile(clerk_id: str):
         )
     req = urllib.request.Request(
         f"https://api.clerk.com/v1/users/{clerk_id}",
-        headers={"Authorization": f"Bearer {CLERK_SECRET_KEY}"},
+        headers={"Authorization": f"Bearer {CLERK_SECRET_KEY}", "User-Agent": "GlobalTechLaunchpad-API/1.0"},
     )
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
