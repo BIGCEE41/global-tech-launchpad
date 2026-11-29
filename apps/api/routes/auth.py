@@ -33,8 +33,16 @@ _jwks_client = None
 
 def _verify_clerk_token(token: str) -> str:
     """Verify a Clerk session JWT against Clerk's JWKS; return the Clerk user id."""
-    import jwt
-    from jwt import PyJWKClient
+    try:
+        import importlib
+
+        jwt = importlib.import_module("jwt")
+        PyJWKClient = getattr(jwt, "PyJWKClient")
+    except (ImportError, AttributeError):
+        raise HTTPException(
+            status_code=501,
+            detail="PyJWT is not installed on the API",
+        )
 
     global _jwks_client
     if _jwks_client is None:
@@ -59,6 +67,7 @@ def _verify_clerk_token(token: str) -> str:
 def _clerk_user_profile(clerk_id: str):
     """Fetch email + name for a Clerk user via the Clerk Backend API."""
     import json
+    import urllib.error
     import urllib.request
 
     if not CLERK_SECRET_KEY:
@@ -67,13 +76,26 @@ def _clerk_user_profile(clerk_id: str):
         )
     req = urllib.request.Request(
         f"https://api.clerk.com/v1/users/{clerk_id}",
-        headers={"Authorization": f"Bearer {CLERK_SECRET_KEY}", "User-Agent": "GlobalTechLaunchpad-API/1.0"},
+        headers={
+            "Authorization": f"Bearer {CLERK_SECRET_KEY}",
+            "User-Agent": "GlobalTechLaunchpad-API/1.0",
+        },
     )
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.load(resp)
-    except Exception:
-        raise HTTPException(status_code=401, detail="Could not load Clerk user")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "ignore")[:200]
+        raise HTTPException(
+            status_code=401,
+            detail=f"Could not load Clerk user (Clerk API {e.code}: {body})",
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=401,
+            detail=f"Could not load Clerk user ({type(e).__name__}: {e})",
+        )
+
     emails = data.get("email_addresses") or []
     primary_id = data.get("primary_email_address_id")
     email = next(
